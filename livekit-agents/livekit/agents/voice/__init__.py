@@ -16,6 +16,11 @@ from .events import (
     UserInputTranscribedEvent,
     UserStateChangedEvent,
 )
+from .filler_word_filter import (
+    FillerWordFilter,
+    FillerWordFilterConfig,
+    create_default_filter,
+)
 from .room_io import (
     _ParticipantAudioOutput,
     _ParticipantStreamTranscriptionOutput,
@@ -45,6 +50,9 @@ __all__ = [
     "FunctionToolsExecutedEvent",
     "AgentFalseInterruptionEvent",
     "TranscriptSynchronizer",
+    "FillerWordFilter",
+    "FillerWordFilterConfig",
+    "create_default_filter",
     "io",
     "room_io",
     "run_result",

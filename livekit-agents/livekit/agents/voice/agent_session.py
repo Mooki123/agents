@@ -34,7 +34,7 @@ from ..types import (
     NotGivenOr,
 )
 from ..utils.misc import is_given
-from . import io, room_io
+from . import filler_word_filter, io, room_io
 from ._utils import _set_participant_attributes
 from .agent import Agent
 from .agent_activity import AgentActivity
@@ -88,6 +88,7 @@ class AgentSessionOptions:
     preemptive_generation: bool
     tts_text_transforms: Sequence[TextTransforms] | None
     ivr_detection: bool
+    filler_word_filter: "filler_word_filter.FillerWordFilter | None"
 
 
 Userdata_T = TypeVar("Userdata_T")
@@ -174,6 +175,7 @@ class AgentSession(rtc.EventEmitter[EventTypes], Generic[Userdata_T]):
         tts_text_transforms: NotGivenOr[Sequence[TextTransforms] | None] = NOT_GIVEN,
         preemptive_generation: bool = False,
         ivr_detection: bool = False,
+        filler_word_filter: NotGivenOr[filler_word_filter.FillerWordFilter | None] = NOT_GIVEN,
         conn_options: NotGivenOr[SessionConnectOptions] = NOT_GIVEN,
         loop: asyncio.AbstractEventLoop | None = None,
         # deprecated
@@ -260,6 +262,12 @@ class AgentSession(rtc.EventEmitter[EventTypes], Generic[Userdata_T]):
                 Defaults to ``False``.
             ivr_detection (bool): Whether to detect if the agent is interacting with an IVR system.
                 Default ``False``.
+            filler_word_filter (FillerWordFilter, optional): Filter to intelligently handle
+                filler words (like "uh", "umm", "hmm") during conversation. When provided,
+                filler-only speech will be ignored during agent speech to prevent false
+                interruptions, while still being recognized as valid speech when the agent
+                is quiet. Set to ``None`` to disable filler word filtering. When NOT_GIVEN,
+                no filtering is applied. Use ``create_default_filter()`` for preset configurations.
             conn_options (SessionConnectOptions, optional): Connection options for
                 stt, llm, and tts.
             loop (asyncio.AbstractEventLoop, optional): Event loop to bind the
@@ -303,6 +311,7 @@ class AgentSession(rtc.EventEmitter[EventTypes], Generic[Userdata_T]):
             use_tts_aligned_transcript=use_tts_aligned_transcript
             if is_given(use_tts_aligned_transcript)
             else None,
+            filler_word_filter=filler_word_filter if is_given(filler_word_filter) else None,
         )
         self._conn_options = conn_options or SessionConnectOptions()
         self._started = False

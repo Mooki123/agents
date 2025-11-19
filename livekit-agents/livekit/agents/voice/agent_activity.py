@@ -1244,15 +1244,35 @@ class AgentActivity(RecognitionHooks):
         )
 
         if ev.alternatives[0].text:
-            self._interrupt_by_audio_activity()
-
+            # Check if we should filter out filler words when agent is speaking
+            should_interrupt = True
             if (
-                speaking is False
-                and self._paused_speech
-                and (timeout := self._session.options.false_interruption_timeout) is not None
+                self._session.options.filler_word_filter is not None
+                and self._current_speech is not None
+                and not self._current_speech.interrupted
             ):
-                # schedule a resume timer if interrupted after end_of_speech
-                self._start_false_interruption_timer(timeout)
+                # Agent is currently speaking - check if this is filler-only speech
+                confidence = ev.alternatives[0].confidence if ev.alternatives else 1.0
+                is_filler = self._session.options.filler_word_filter.is_filler_only(
+                    ev.alternatives[0].text, confidence=confidence, log_decision=True
+                )
+                if is_filler:
+                    should_interrupt = False
+                    logger.debug(
+                        f"Filler word detected during agent speech - not interrupting: "
+                        f"'{ev.alternatives[0].text}'"
+                    )
+
+            if should_interrupt:
+                self._interrupt_by_audio_activity()
+
+                if (
+                    speaking is False
+                    and self._paused_speech
+                    and (timeout := self._session.options.false_interruption_timeout) is not None
+                ):
+                    # schedule a resume timer if interrupted after end_of_speech
+                    self._start_false_interruption_timer(timeout)
 
     def on_final_transcript(self, ev: stt.SpeechEvent) -> None:
         if isinstance(self.llm, llm.RealtimeModel) and self.llm.capabilities.user_transcription:
@@ -1268,9 +1288,29 @@ class AgentActivity(RecognitionHooks):
             ),
         )
 
-        self._interrupt_paused_speech_task = asyncio.create_task(
-            self._interrupt_paused_speech(old_task=self._interrupt_paused_speech_task)
-        )
+        # Check if we should filter out filler words when agent is speaking
+        should_interrupt = True
+        if (
+            self._session.options.filler_word_filter is not None
+            and self._current_speech is not None
+            and not self._current_speech.interrupted
+        ):
+            # Agent is currently speaking - check if this is filler-only speech
+            confidence = ev.alternatives[0].confidence if ev.alternatives else 1.0
+            is_filler = self._session.options.filler_word_filter.is_filler_only(
+                ev.alternatives[0].text, confidence=confidence, log_decision=True
+            )
+            if is_filler:
+                should_interrupt = False
+                logger.debug(
+                    f"Filler word detected during agent speech - not interrupting: "
+                    f"'{ev.alternatives[0].text}'"
+                )
+
+        if should_interrupt:
+            self._interrupt_paused_speech_task = asyncio.create_task(
+                self._interrupt_paused_speech(old_task=self._interrupt_paused_speech_task)
+            )
 
     def on_preemptive_generation(self, info: _PreemptiveGenerationInfo) -> None:
         if (
